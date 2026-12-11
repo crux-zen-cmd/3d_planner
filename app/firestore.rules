@@ -142,6 +142,41 @@ service cloud.firestore {
       ];
     }
 
+    function imageBlobKeys() {
+      return [
+        'blob_id',
+        'project_id',
+        'owner_uid',
+        'storage_path',
+        'content_type',
+        'byte_size',
+        'chunk_count',
+        'sha256_hex',
+        'created_at',
+        'schema_version'
+      ];
+    }
+
+    function imageBlobChunkKeys() {
+      return [
+        'blob_id',
+        'project_id',
+        'owner_uid',
+        'chunk_index',
+        'data_base64',
+        'schema_version'
+      ];
+    }
+
+    function isAllowedBlobContentType(value) {
+      return value in [
+        'image/jpeg',
+        'image/png',
+        'image/webp',
+        'application/json'
+      ];
+    }
+
     function captureSessionKeys() {
       return [
         'capture_session_id',
@@ -679,6 +714,47 @@ service cloud.firestore {
           && isAllowedCaptureImageRole(request.resource.data.capture_image_role)
           && request.resource.data.storage_path == 'users/' + request.auth.uid + '/projects/' + projectId + '/capture-sessions/' + request.resource.data.capture_session_id + '/images/' + request.resource.data.capture_image_id + '/' + request.resource.data.stored_filename
         );
+    }
+
+    function validImageBlobWrite(projectId, blobId) {
+      return ownsProject(projectId)
+        && request.resource.data.blob_id == blobId
+        && request.resource.data.project_id == projectId
+        && request.resource.data.owner_uid == request.auth.uid
+        && request.resource.data.storage_path is string
+        && request.resource.data.storage_path.size() > 0
+        && request.resource.data.storage_path.size() <= 512
+        && isAllowedBlobContentType(request.resource.data.content_type)
+        && request.resource.data.byte_size is int
+        && request.resource.data.byte_size > 0
+        && request.resource.data.byte_size <= 10 * 1024 * 1024
+        && request.resource.data.chunk_count is int
+        && request.resource.data.chunk_count >= 1
+        && request.resource.data.chunk_count <= 25
+        && request.resource.data.sha256_hex is string
+        && request.resource.data.sha256_hex.size() == 64
+        && request.resource.data.created_at is string
+        && request.resource.data.created_at.size() > 0
+        && request.resource.data.schema_version == 1
+        && request.resource.data.keys().hasOnly(imageBlobKeys())
+        && request.resource.data.keys().hasAll(imageBlobKeys());
+    }
+
+    function validImageBlobChunkWrite(projectId, blobId, chunkIndex) {
+      return ownsProject(projectId)
+        && request.resource.data.blob_id == blobId
+        && request.resource.data.project_id == projectId
+        && request.resource.data.owner_uid == request.auth.uid
+        && chunkIndex.matches('^[0-9]{1,2}$')
+        && request.resource.data.chunk_index is int
+        && request.resource.data.chunk_index >= 0
+        && request.resource.data.chunk_index < 25
+        && request.resource.data.data_base64 is string
+        && request.resource.data.data_base64.size() > 0
+        && request.resource.data.data_base64.size() <= 700000
+        && request.resource.data.schema_version == 1
+        && request.resource.data.keys().hasOnly(imageBlobChunkKeys())
+        && request.resource.data.keys().hasAll(imageBlobChunkKeys());
     }
 
     function validUserProfileCreate(uid) {
@@ -1772,6 +1848,18 @@ service cloud.firestore {
       allow get, list: if ownsProject(projectId) || isAdmin();
       allow create: if validSourceImageCreate(projectId, sourceImageId);
       allow update, delete: if false;
+    }
+
+    match /projects/{projectId}/image_blobs/{blobId} {
+      allow get, list: if ownsProject(projectId) || isAdmin();
+      allow create, update: if validImageBlobWrite(projectId, blobId);
+      allow delete: if ownsProject(projectId) || isAdmin();
+    }
+
+    match /projects/{projectId}/image_blobs/{blobId}/chunks/{chunkIndex} {
+      allow get, list: if ownsProject(projectId) || isAdmin();
+      allow create, update: if validImageBlobChunkWrite(projectId, blobId, chunkIndex);
+      allow delete: if ownsProject(projectId) || isAdmin();
     }
 
     match /projects/{projectId}/capture_sessions/{captureSessionId} {

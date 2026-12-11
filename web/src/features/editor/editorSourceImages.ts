@@ -10,10 +10,10 @@ import {
   type DocumentData,
   type QueryDocumentSnapshot,
 } from 'firebase/firestore'
-import { getBlob, getStorage, ref as storageRef } from 'firebase/storage'
 import { useEffect, useState } from 'react'
 
 import { hasFirebaseConfig, roomForgeFirebaseApp } from '../../firebase/config'
+import { loadProjectImageUrlWithFallback } from '../../firebase/firestoreBlobStorage'
 import { useAuth } from '../auth/AuthProvider'
 import type { WorkspaceProject } from '../projects/projectData'
 import type { EditorSourceImageBridgePayload } from './editorBridge'
@@ -137,7 +137,7 @@ async function loadEditorSourceImage(
     return undefined
   }
 
-  const dataUrl = await loadSourceImageDataUrl(app, sourceImage.storagePath)
+  const dataUrl = await loadSourceImageDataUrl(app, firestore, project.id, sourceImage.storagePath)
   const captureSession = await loadCaptureSessionPayload(firestore, project.id, sourceImage)
   const hydratedImages = await Promise.all(
     captureSession.images.map(async (image) => {
@@ -148,7 +148,7 @@ async function loadEditorSourceImage(
         return image
       }
       try {
-        const imageDataUrl = await loadSourceImageDataUrl(app, image.storagePath)
+        const imageDataUrl = await loadSourceImageDataUrl(app, firestore, project.id, image.storagePath)
         return { ...image, dataUrl: imageDataUrl }
       } catch {
         return image
@@ -173,6 +173,8 @@ async function loadEditorSourceImage(
 
 async function loadSourceImageDataUrl(
   app: ReturnType<typeof roomForgeFirebaseApp>,
+  firestore: ReturnType<typeof getFirestore>,
+  projectId: string,
   storagePath: string,
 ): Promise<string> {
   const cached = sourceImageDataUrlCache.get(storagePath)
@@ -180,12 +182,16 @@ async function loadSourceImageDataUrl(
     return cached
   }
 
-  const promise = getBlob(storageRef(getStorage(app), storagePath))
-    .then(blobToDataUrl)
-    .catch((error) => {
-      sourceImageDataUrlCache.delete(storagePath)
-      throw error
-    })
+  const promise = loadProjectImageUrlWithFallback(
+    app,
+    firestore,
+    projectId,
+    storagePath,
+    'data-url',
+  ).catch((error) => {
+    sourceImageDataUrlCache.delete(storagePath)
+    throw error
+  })
   sourceImageDataUrlCache.set(storagePath, promise)
   trimSourceImageDataUrlCache()
   return promise
@@ -345,15 +351,6 @@ function captureImageFromSourceImage(
     captureOrder: 0,
     guidanceState: 'uploaded',
   }
-}
-
-function blobToDataUrl(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result))
-    reader.onerror = () => reject(reader.error ?? new Error('Unable to read source image blob.'))
-    reader.readAsDataURL(blob)
-  })
 }
 
 function uniqueStrings(values: string[]): string[] {

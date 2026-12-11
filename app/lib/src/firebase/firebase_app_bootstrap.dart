@@ -4,7 +4,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 
 import '../admin/firebase_admin_access_repository.dart';
 import '../api/backend_mode.dart';
@@ -67,14 +66,12 @@ class FirebaseAppBootstrap {
 
       final firebaseAuth = FirebaseAuth.instance;
       final firestore = FirebaseFirestore.instance;
-      final storage = FirebaseStorage.instance;
       if (FirebaseOptionsFromEnv.useAuthEmulator) {
         final emulatorHost = FirebaseOptionsFromEnv.resolvedEmulatorHost;
         await firebaseAuth
             .useAuthEmulator(emulatorHost, 9099)
             .timeout(_bootstrapTimeout);
         firestore.useFirestoreEmulator(emulatorHost, 8080);
-        storage.useStorageEmulator(emulatorHost, 9199);
       }
 
       return FirebaseAppBootstrapResult(
@@ -103,8 +100,8 @@ class FirebaseAppBootstrap {
         sourceImageRepository: FirebaseFirestoreSourceImageRepository(
           firestore: firestore,
         ),
-        sourceImageUploader: FirebaseStorageSourceImageUploader(
-          storage: storage,
+        sourceImageUploader: FirestoreBlobSourceImageUploader(
+          firestore: firestore,
         ),
         userRepository: FirebaseUserProfileRepository(firestore: firestore),
         backendMode: backendMode,

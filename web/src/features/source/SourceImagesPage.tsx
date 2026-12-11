@@ -8,7 +8,6 @@ import {
   type DocumentData,
   type QueryDocumentSnapshot,
 } from 'firebase/firestore'
-import { getDownloadURL, getStorage, ref as storageRef } from 'firebase/storage'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
@@ -16,6 +15,7 @@ import { ProductShell } from '../../components/shell/ProductShell'
 import { StatePanel } from '../../components/ui/StatePanel'
 import { StatusPill } from '../../components/ui/StatusPill'
 import { roomForgeFirebaseApp } from '../../firebase/config'
+import { loadProjectImageUrlWithFallback } from '../../firebase/firestoreBlobStorage'
 import { demoProjectId } from '../../lib/routes'
 import { routes } from '../../lib/routes'
 import { useAuth } from '../auth/AuthProvider'
@@ -573,7 +573,6 @@ function useProjectSourceImages(projectId: string | undefined): RemoteSourceImag
 
     const app = roomForgeFirebaseApp()
     const firestore = getFirestore(app)
-    const storage = getStorage(app)
     const sourceImages = query(
       collection(firestore, 'projects', projectId, 'source_images'),
       orderBy('uploaded_at', 'desc'),
@@ -596,7 +595,13 @@ function useProjectSourceImages(projectId: string | undefined): RemoteSourceImag
             try {
               return {
                 ...image,
-                previewUrl: await getDownloadURL(storageRef(storage, image.storagePath)),
+                previewUrl: await loadProjectImageUrlWithFallback(
+                  app,
+                  firestore,
+                  projectId,
+                  image.storagePath,
+                  'preview-url',
+                ),
               }
             } catch {
               return image

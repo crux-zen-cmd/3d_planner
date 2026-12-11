@@ -49,10 +49,14 @@ exports.deleteProject = onCall({
   }
 
   const storagePrefix = `users/${ownerUid}/projects/${projectId}/`;
-  await getStorage().bucket().deleteFiles({
-    force: true,
-    prefix: storagePrefix,
-  });
+  try {
+    await getStorage().bucket().deleteFiles({
+      force: true,
+      prefix: storagePrefix,
+    });
+  } catch {
+    // Projects storing images in Firestore blobs or without a Storage bucket can still be deleted.
+  }
 
   await db.recursiveDelete(projectRef);
 

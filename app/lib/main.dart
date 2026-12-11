@@ -927,9 +927,9 @@ class _ProjectOverviewScreenState extends State<_ProjectOverviewScreen> {
     try {
       final image = await _imagePicker.pickImage(
         source: ImageSource.gallery,
-        maxWidth: 2560,
-        maxHeight: 2560,
-        imageQuality: 88,
+        maxWidth: 1920,
+        maxHeight: 1920,
+        imageQuality: 82,
         requestFullMetadata: false,
       );
       if (image == null) {
@@ -1469,9 +1469,9 @@ class _GuidedCaptureCameraScreenState
       details,
       () => _imagePicker.pickImage(
         source: ImageSource.gallery,
-        maxWidth: 2560,
-        maxHeight: 2560,
-        imageQuality: 88,
+        maxWidth: 1920,
+        maxHeight: 1920,
+        imageQuality: 82,
         requestFullMetadata: false,
       ),
       sourceLabel: 'select',

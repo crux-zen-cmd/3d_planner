@@ -202,6 +202,34 @@ void main() {
   );
 
   test(
+    'FirebaseSourceImageUpload computes deterministic blob IDs and parses project paths',
+    () {
+      const storagePath =
+          'users/user-1/projects/project-1/capture-sessions/session-1/images/img-1/photo.jpg';
+      final blobId = FirebaseSourceImageUpload.blobIdForStoragePath(
+        storagePath,
+      );
+      final parsed = FirebaseSourceImageUpload.parseProjectStoragePath(
+        storagePath,
+      );
+
+      expect(blobId.length, 64);
+      expect(
+        blobId,
+        FirebaseSourceImageUpload.sha256Hex(
+          Uint8List.fromList(utf8.encode(storagePath)),
+        ),
+      );
+      expect(parsed.ownerUid, 'user-1');
+      expect(parsed.projectId, 'project-1');
+      expect(
+        () => FirebaseSourceImageUpload.parseProjectStoragePath('invalid/path'),
+        throwsArgumentError,
+      );
+    },
+  );
+
+  test(
     'FirebaseProjectApi creates guided capture sessions after dimensions exist',
     () async {
       final projects = _FakeProjectRepository();

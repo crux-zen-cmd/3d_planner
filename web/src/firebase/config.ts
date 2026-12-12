@@ -28,7 +28,7 @@ let analyticsPromise: Promise<Analytics | null> | undefined
 
 export function roomForgeFirebaseApp() {
   if (!hasFirebaseConfig()) {
-    throw new Error('RoomForge Firebase web config is missing.')
+    throw new Error('Home Decor Firebase web config is missing.')
   }
   if (!app) {
     app = initializeApp(firebaseConfig)

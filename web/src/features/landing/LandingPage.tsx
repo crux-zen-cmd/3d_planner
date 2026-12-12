@@ -724,7 +724,7 @@ export function LandingPage() {
                       View demo
                     </a>
                   </div>
-                  <div className="landing-hero-metrics" aria-label="RoomForge key metrics">
+                  <div className="landing-hero-metrics" aria-label="Home Decor key metrics">
                     <div><strong>3D</strong><span>Live spatial view</span></div>
                     <div><strong>m</strong><span>Metric calibration</span></div>
                     <div><strong>CV</strong><span>Candidate geometry review</span></div>
@@ -777,7 +777,7 @@ export function LandingPage() {
           </Link>
         </div>
       </section>
-      <footer className="landing-foot">© RoomForge · The moment a photo becomes a room</footer>
+      <footer className="landing-foot">© Home Decor · The moment a photo becomes a room</footer>
     </main>
   )
 }

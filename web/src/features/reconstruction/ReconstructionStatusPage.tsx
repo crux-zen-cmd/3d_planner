@@ -10,7 +10,7 @@ import { useLatestOpenCvResultPayload } from '../editor/editorOpenCvResults'
 import { useLatestSceneUnderstandingResultPayload } from '../editor/editorSceneUnderstandingResults'
 import { useEditorSourceImagePayload } from '../editor/editorSourceImages'
 import { reconstructionSteps, type ReconstructionStep } from '../projects/projectData'
-import { useProject } from '../projects/projectRepository'
+import { useProject, useProjectRoomDimensions } from '../projects/projectRepository'
 import {
   openCvConversionStageOrder,
   useOpenCvConversionWorker,
@@ -35,12 +35,14 @@ export function ReconstructionStatusPage() {
     [project, requestedConversion, requestedJobId],
   )
   const effectiveStatus = statusOverride ?? conversionProject?.status
+  const roomDimensionsState = useProjectRoomDimensions(project?.id)
   const sourceImageState = useEditorSourceImagePayload(conversionProject)
   const openCvResultState = useLatestOpenCvResultPayload(project)
   const sceneUnderstandingResultState = useLatestSceneUnderstandingResultPayload(project)
   const conversionDataLoading =
     openCvResultState.status === 'loading' ||
-    sceneUnderstandingResultState.status === 'loading'
+    sceneUnderstandingResultState.status === 'loading' ||
+    roomDimensionsState.status === 'loading'
   const hasExistingConversionData =
     openCvResultState.status === 'ready' ||
     sceneUnderstandingResultState.status === 'ready'
@@ -53,6 +55,8 @@ export function ReconstructionStatusPage() {
     active: isConversionActive,
     ownerUid: auth.status === 'signed-in' ? auth.user.uid : undefined,
     project: conversionProject,
+    roomDimensions:
+      roomDimensionsState.status === 'ready' ? roomDimensionsState.dimensions : undefined,
     sourceImageState,
   })
 

@@ -259,7 +259,7 @@ export function AdminAccessDeniedPage() {
         <span><Shield size={28} /></span>
         <p className="rf-eyebrow admin-eyebrow">Access denied</p>
         <h1>Admin permission required</h1>
-        <p>Only RoomForge operations admins can access this page. Your current account does not have an admin role.</p>
+        <p>Only Home Decor operations admins can access this page. Your current account does not have an admin role.</p>
         <Link className="rf-btn rf-btn--primary" to="/projects">Back to projects</Link>
       </section>
     </main>

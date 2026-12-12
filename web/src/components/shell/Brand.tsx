@@ -3,9 +3,9 @@ import { Link } from 'react-router-dom'
 
 export function Brand({ onClick, to = '/' }: { onClick?: MouseEventHandler<HTMLAnchorElement>; to?: string }) {
   return (
-    <Link className="rf-brand" onClick={onClick} to={to} aria-label="RoomForge Home">
+    <Link className="rf-brand" onClick={onClick} to={to} aria-label="Home Decor Home">
       <img className="rf-brand-icon" src="/assets/app_icon.png" alt="" aria-hidden="true" />
-      RoomForge
+      Home Decor
     </Link>
   )
 }

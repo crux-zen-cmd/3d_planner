@@ -385,9 +385,36 @@ export function detectorResult(
 
 function spatialModelForPlacement(payload: BridgePayload): SpatialModel {
   const spatialModel = recordValue(payload.spatialModel)
-  return Object.keys(spatialModel).length > 0
-    ? spatialModelFromBridgePayload({ scene: spatialModel })
-    : spatialModelFromBridgePayload(payload)
+  if (Object.keys(spatialModel).length > 0) {
+    return spatialModelFromBridgePayload({ scene: spatialModel })
+  }
+
+  const dims = recordValue(payload.roomDimensions)
+  const widthM = numberValue(dims.widthMeters ?? dims.widthM)
+  const depthM = numberValue(dims.depthMeters ?? dims.depthM)
+  const heightM = numberValue(dims.heightMeters ?? dims.heightM)
+  if (widthM && widthM > 0 && depthM && depthM > 0) {
+    return spatialModelFromBridgePayload({
+      scene: {
+        room: {
+          heightMeters: heightM && heightM > 0 ? heightM : 2.7,
+          floorPlan: {
+            metricGeometry: {
+              coordinateSpace: 'meters',
+              points: [
+                { x: 0, y: 0 },
+                { x: widthM, y: 0 },
+                { x: widthM, y: depthM },
+                { x: 0, y: depthM },
+              ],
+            },
+          },
+        },
+      },
+    })
+  }
+
+  return spatialModelFromBridgePayload(payload)
 }
 
 function emptyResult(

@@ -214,7 +214,7 @@ class _RoomForgeRouterApp extends ConsumerWidget {
     );
 
     return MaterialApp.router(
-      title: 'RoomForge',
+      title: 'Home Decor',
       debugShowCheckedModeBanner: false,
       theme: _roomForgeTheme(),
       routerConfig: router,
@@ -4718,7 +4718,7 @@ class _MobileBrand extends StatelessWidget {
         ),
         SizedBox(width: 9),
         Text(
-          'RoomForge',
+          'Home Decor',
           style: TextStyle(
             color: _ink,
             fontWeight: FontWeight.w900,
@@ -5986,7 +5986,7 @@ String _cameraErrorMessage(camera.CameraException error) {
     'CameraAccessDenied' ||
     'CameraAccessDeniedWithoutPrompt' ||
     'CameraAccessRestricted' =>
-      'Camera permission is required. Allow camera access for RoomForge in system settings.',
+      'Camera permission is required. Allow camera access for Home Decor in system settings.',
     _ =>
       'Unable to start camera'
           '${error.description == null ? '' : ': ${error.description}'}',

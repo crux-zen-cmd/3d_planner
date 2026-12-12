@@ -209,7 +209,7 @@ app.innerHTML = `
       ${fixtureCatalogMarkup}
     </div>
   </aside>
-  <div class="viewport" aria-label="${'RoomForge editor viewport'}">
+  <div class="viewport" aria-label="${'Home Decor editor viewport'}">
     <div class="viewport-toolbar" aria-label="${'Planning view controls'}">
       <button id="view-2d" type="button" aria-label="${'Show 2D planning view'}" aria-pressed="true">2D</button>
       <button id="view-3d" type="button" aria-label="${'Show 3D inspection view'}" aria-pressed="false">3D</button>
@@ -307,7 +307,7 @@ app.innerHTML = `
     </div>
   </div>
   <aside class="status-panel" aria-label="${'Inspector and status'}">
-    <p class="eyebrow">${'RoomForge editor'}</p>
+    <p class="eyebrow">${'Home Decor editor'}</p>
     <h1>${'Planning editor'}</h1>
     <dl class="status-list">
       <div>
@@ -941,25 +941,161 @@ const fixtureEditButtonElements = fixtureEditButtons
 const renderer = new THREE.WebGLRenderer({ canvas: editorCanvas, antialias: true })
 renderer.setPixelRatio(window.devicePixelRatio)
 renderer.setClearColor(0x090a0c)
+if (renderer.shadowMap) {
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap
+}
 
 const scene = new THREE.Scene()
+const roomAmbientLight = new THREE.HemisphereLight(0xffffff, 0xd9dee6, 1.15)
+scene.add(roomAmbientLight)
+const roomKeyLight = new THREE.DirectionalLight(0xfffcf5, 0.85)
+roomKeyLight.position.set(4, 7, 5)
+roomKeyLight.castShadow = true
+roomKeyLight.shadow.mapSize.set(1024, 1024)
+roomKeyLight.shadow.camera.near = 0.5
+roomKeyLight.shadow.camera.far = 25
+roomKeyLight.shadow.camera.left = -8
+roomKeyLight.shadow.camera.right = 8
+roomKeyLight.shadow.camera.top = 8
+roomKeyLight.shadow.camera.bottom = -8
+roomKeyLight.shadow.bias = -0.0005
+scene.add(roomKeyLight)
+
 const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100)
 camera.position.set(3.5, 4, 5)
 camera.lookAt(0, 0, 0)
 
 let spatialModel: SpatialModel = defaultSpatialModel()
 
+const whiteTileGridMeters = 1.2 // 2x2 grid of 60cm x 60cm architectural white tiles
+const whiteTileTextures = createWhiteTileTextures()
+
+function createWhiteTileTextures(): {
+  map: THREE.CanvasTexture
+  roughnessMap: THREE.CanvasTexture
+} | null {
+  if (typeof document === 'undefined') {
+    return null
+  }
+  const size = 512
+  const half = size / 2
+  const grout = 6
+
+  const colorCanvas = document.createElement('canvas')
+  colorCanvas.width = size
+  colorCanvas.height = size
+  const cctx = colorCanvas.getContext('2d')
+
+  const roughCanvas = document.createElement('canvas')
+  roughCanvas.width = size
+  roughCanvas.height = size
+  const rctx = roughCanvas.getContext('2d')
+
+  if (!cctx || !rctx) {
+    return null
+  }
+
+  // Grout base
+  cctx.fillStyle = '#cdd3da'
+  cctx.fillRect(0, 0, size, size)
+  rctx.fillStyle = '#e2e2e2'
+  rctx.fillRect(0, 0, size, size)
+
+  const tileOffsets = [
+    [0, 0],
+    [half, 0],
+    [0, half],
+    [half, half],
+  ] as const
+
+  for (let t = 0; t < tileOffsets.length; t += 1) {
+    const [ox, oy] = tileOffsets[t]
+    const tx = ox + grout / 2
+    const ty = oy + grout / 2
+    const tw = half - grout
+    const th = half - grout
+
+    // Subtle per-tile porcelain shade variation
+    const baseHex = t % 2 === 0 ? '#f6f8fa' : '#f1f4f8'
+    const grad = cctx.createLinearGradient(tx, ty, tx + tw, ty + th)
+    grad.addColorStop(0, '#fbfcfd')
+    grad.addColorStop(0.55, baseHex)
+    grad.addColorStop(1, '#e8edf2')
+    cctx.fillStyle = grad
+    cctx.fillRect(tx, ty, tw, th)
+
+    // Ultra-subtle porcelain mineral veining/speckles
+    cctx.fillStyle = 'rgba(182, 192, 204, 0.14)'
+    for (let s = 0; s < 18; s += 1) {
+      const sx = tx + ((s * 53 + t * 71) % (tw - 14)) + 4
+      const sy = ty + ((s * 97 + t * 37) % (th - 14)) + 4
+      cctx.fillRect(sx, sy, 2 + (s % 4), 1 + (s % 2))
+    }
+
+    // Chamfered tile bevel highlights & shadows
+    cctx.fillStyle = 'rgba(255, 255, 255, 0.85)'
+    cctx.fillRect(tx, ty, tw, 2)
+    cctx.fillRect(tx, ty, 2, th)
+    cctx.fillStyle = 'rgba(194, 202, 212, 0.6)'
+    cctx.fillRect(tx, ty + th - 2, tw, 2)
+    cctx.fillRect(tx + tw - 2, ty, 2, th)
+
+    // Low roughness (glossy ceramic finish) inside each tile face
+    rctx.fillStyle = '#383838'
+    rctx.fillRect(tx, ty, tw, th)
+  }
+
+  const maxAnisotropy = Math.min(8, renderer.capabilities?.getMaxAnisotropy?.() ?? 4)
+  const map = new THREE.CanvasTexture(colorCanvas)
+  map.wrapS = THREE.RepeatWrapping
+  map.wrapT = THREE.RepeatWrapping
+  map.colorSpace = THREE.SRGBColorSpace
+  map.anisotropy = maxAnisotropy
+
+  const roughnessMap = new THREE.CanvasTexture(roughCanvas)
+  roughnessMap.wrapS = THREE.RepeatWrapping
+  roughnessMap.wrapT = THREE.RepeatWrapping
+  roughnessMap.anisotropy = maxAnisotropy
+
+  return { map, roughnessMap }
+}
+
+function updateWhiteTileRepeat(widthMeters: number, depthMeters: number): void {
+  if (!whiteTileTextures) {
+    return
+  }
+  const repeatX = Math.max(widthMeters / whiteTileGridMeters, 0.5)
+  const repeatY = Math.max(depthMeters / whiteTileGridMeters, 0.5)
+  whiteTileTextures.map.repeat.set(repeatX, repeatY)
+  whiteTileTextures.roughnessMap.repeat.set(repeatX, repeatY)
+}
+
+const floor2dMaterial = new THREE.MeshBasicMaterial({
+  color: 0xf2d8a8,
+  transparent: true,
+  opacity: 0.94,
+  side: THREE.DoubleSide,
+})
+
+const floor3dTileMaterial = new THREE.MeshStandardMaterial({
+  color: whiteTileTextures ? 0xffffff : 0xf4f6f8,
+  map: whiteTileTextures?.map ?? null,
+  roughnessMap: whiteTileTextures?.roughnessMap ?? null,
+  roughness: 0.35,
+  metalness: 0.04,
+  side: THREE.DoubleSide,
+})
+
+updateWhiteTileRepeat(4, 3)
+
 const room = new THREE.Group()
-const floor = new THREE.Mesh(
+const floor = new THREE.Mesh<THREE.PlaneGeometry, THREE.Material>(
   new THREE.PlaneGeometry(4, 3),
-  new THREE.MeshBasicMaterial({
-    color: 0xd8c7a3,
-    transparent: true,
-    opacity: 0.14,
-    side: THREE.DoubleSide,
-  }),
+  floor3dTileMaterial,
 )
 floor.rotation.x = -Math.PI / 2
+floor.receiveShadow = true
 floor.userData.objectId = spatialModel.room.objectId
 room.add(floor)
 
@@ -990,6 +1126,82 @@ const wallMaterial = new THREE.MeshBasicMaterial({
 })
 const wallGroup = new THREE.Group()
 room.add(wallGroup)
+
+const cardinalWallRoles = ['front_wall', 'right_wall', 'back_wall', 'left_wall'] as const
+const wallPhotoMaterials = new Map<string, THREE.MeshBasicMaterial>()
+const wallPhotoDataUrls = new Map<string, string>()
+
+function clearWallPhotoMaterials(): void {
+  for (const material of wallPhotoMaterials.values()) {
+    material.map?.dispose()
+    material.dispose()
+  }
+  wallPhotoMaterials.clear()
+  wallPhotoDataUrls.clear()
+}
+
+function syncWallPhotoMaterials(): void {
+  if (typeof Image === 'undefined') {
+    clearWallPhotoMaterials()
+    return
+  }
+
+  const nextUrls = new Map<string, string>()
+  for (const image of captureSessionForSceneUnderstanding?.images ?? []) {
+    if (!image.dataUrl) {
+      continue
+    }
+    if (
+      image.role === 'front_wall' ||
+      image.role === 'right_wall' ||
+      image.role === 'back_wall' ||
+      image.role === 'left_wall'
+    ) {
+      if (!nextUrls.has(image.role)) {
+        nextUrls.set(image.role, image.dataUrl)
+      }
+    }
+  }
+  if (!nextUrls.has('front_wall') && sourceImageForExtraction?.dataUrl) {
+    nextUrls.set('front_wall', sourceImageForExtraction.dataUrl)
+  }
+
+  let changed = nextUrls.size !== wallPhotoDataUrls.size
+  if (!changed) {
+    for (const [role, url] of nextUrls) {
+      if (wallPhotoDataUrls.get(role) !== url) {
+        changed = true
+        break
+      }
+    }
+  }
+  if (!changed) {
+    return
+  }
+
+  clearWallPhotoMaterials()
+  for (const [role, url] of nextUrls) {
+    wallPhotoDataUrls.set(role, url)
+    const img = new Image()
+    img.onload = () => {
+      if (wallPhotoDataUrls.get(role) !== url) {
+        return
+      }
+      const texture = new THREE.Texture(img)
+      texture.colorSpace = THREE.SRGBColorSpace
+      texture.needsUpdate = true
+      const material = new THREE.MeshBasicMaterial({
+        map: texture,
+        transparent: true,
+        opacity: 0.78,
+        side: THREE.DoubleSide,
+      })
+      wallPhotoMaterials.set(role, material)
+      rebuildWalls()
+    }
+    img.src = url
+  }
+}
 
 const furnitureGroup = new THREE.Group()
 room.add(furnitureGroup)
@@ -1075,7 +1287,7 @@ type CameraTransition = {
   durationMs: number
 }
 
-type CandidateLayer = 'furniture' | 'fixtures' | 'boundaries' | 'lowConfidence'
+type CandidateLayer = 'furniture' | 'fixtures' | 'boundaries' | 'lowConfidence' | 'wallPhotos'
 
 type PersistenceState = 'saved' | 'saving' | 'exportFailed'
 
@@ -1172,6 +1384,7 @@ const layerVisibility: Record<CandidateLayer, boolean> = {
   fixtures: true,
   boundaries: true,
   lowConfidence: true,
+  wallPhotos: true,
 }
 
 function resizeRenderer(): void {
@@ -1233,6 +1446,7 @@ function handleBridgeCommand(message: BridgeMessage): void {
   if (message.type === 'roomforge.scene.initialize') {
     sourceImageForExtraction = sourceImageFromPayload(message.payload)
     captureSessionForSceneUnderstanding = captureSessionFromBridgePayload(message.payload)
+    syncWallPhotoMaterials()
     const persistedOpenCvPayload = openCvCandidatePayloadFromBridgePayload(message.payload)
     const persistedSceneUnderstandingPayload = sceneUnderstandingPayloadFromBridgePayload(message.payload)
     const initializedModel = recalculateCandidatePlacements(spatialModelFromBridgePayload(message.payload))
@@ -2214,6 +2428,7 @@ function applySpatialModel(): void {
   floor.geometry.dispose()
   floor.geometry = new THREE.PlaneGeometry(width, depth)
   floor.position.set(0, 0, 0)
+  updateWhiteTileRepeat(width, depth)
 
   confirmedPoints = spatialModel.room.floorPlan.metricGeometry.points.map((point) =>
     metricPointToScene(point.x, point.y, 0.02),
@@ -2270,13 +2485,7 @@ function applyViewPresentation(): void {
   viewportElement.dataset.theme = editorTheme
   renderer.setClearColor(is2d ? planCanvasClearColor() : 0x090a0c)
 
-  const floorMaterial = floor.material
-  if (floorMaterial instanceof THREE.MeshBasicMaterial) {
-    floorMaterial.color.set(is2d ? 0xf2d8a8 : 0xd8c7a3)
-    floorMaterial.opacity = is2d ? 0.94 : 0.14
-    floorMaterial.transparent = true
-    floorMaterial.needsUpdate = true
-  }
+  floor.material = is2d ? floor2dMaterial : floor3dTileMaterial
 
   outlineMaterial.color.set(is2d ? 0x0d0d0e : 0xf4f1ea)
   selectionMaterial.color.set(is2d ? 0x0ea5e9 : 0xd6a75b)
@@ -2390,13 +2599,22 @@ function setCanvasToggle(key: keyof typeof canvasToggleState, enabled = !canvasT
 }
 
 function isCandidateLayer(value: string | undefined): value is CandidateLayer {
-  return value === 'furniture' || value === 'fixtures' || value === 'boundaries' || value === 'lowConfidence'
+  return (
+    value === 'furniture' ||
+    value === 'fixtures' ||
+    value === 'boundaries' ||
+    value === 'lowConfidence' ||
+    value === 'wallPhotos'
+  )
 }
 
 function setLayerVisibility(layer: CandidateLayer, visible = !layerVisibility[layer]): void {
   layerVisibility[layer] = visible
   syncLayerToggleButtons()
   applyLayerVisibility()
+  if (layer === 'wallPhotos') {
+    rebuildWalls()
+  }
   geometryStatusElement.textContent = `${localizedLayerLabel(layer)} layer ${layerVisibility[layer] ? 'shown' : 'hidden'}`
   emitSceneState('roomforge.layer.changed')
 }
@@ -2434,6 +2652,7 @@ function localizedLayerLabel(layer: CandidateLayer): string {
     fixtures: 'Fixtures',
     boundaries: 'Boundaries',
     lowConfidence: 'Low confidence',
+    wallPhotos: 'Wall photos',
   }[layer]
 }
 
@@ -3019,7 +3238,13 @@ function rebuildWalls(): void {
     const dx = end.x - start.x
     const dz = end.z - start.z
     const length = Math.hypot(dx, dz)
-    const wall = new THREE.Mesh(new THREE.PlaneGeometry(length, height), wallMaterial)
+    const wallRole = index < cardinalWallRoles.length ? cardinalWallRoles[index] : undefined
+    const photoMaterial =
+      layerVisibility.wallPhotos && wallRole ? wallPhotoMaterials.get(wallRole) : undefined
+    const wall = new THREE.Mesh(
+      new THREE.PlaneGeometry(length, height),
+      photoMaterial ?? wallMaterial,
+    )
     wall.position.set(start.x + dx / 2, height / 2, start.z + dz / 2)
     wall.rotation.y = -Math.atan2(dz, dx)
     wall.userData.objectId = spatialModel.room.objectId
@@ -3299,6 +3524,13 @@ function rebuildFurniture(): void {
     asset.rotation.y = THREE.MathUtils.degToRad(item.rotationDegrees)
     asset.scale.set(item.flipX ? -1 : 1, 1, item.flipY ? -1 : 1)
     tagSelectableObject(asset, item.objectId, 'furniture')
+    if (spatialModel.viewMode !== '2d' || splitViewActive) {
+      asset.traverse((child) => {
+        if (child instanceof THREE.Mesh) {
+          child.castShadow = true
+        }
+      })
+    }
     setObjectOpacity(asset, spatialModel.viewMode === '2d' ? 0.94 : 0.92)
     furnitureGroup.add(asset)
     furnitureMeshes.set(item.objectId, asset)

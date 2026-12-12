@@ -77,5 +77,5 @@ export function EditorRuntimeSurface({
     handleRef.current.dispatch(initializeMessage)
   }, [initializeMessage, mountedVersion])
 
-  return <div ref={hostRef} className="editor-direct-runtime-root" aria-label="RoomForge editor runtime" />
+  return <div ref={hostRef} className="editor-direct-runtime-root" aria-label="Home Decor editor runtime" />
 }

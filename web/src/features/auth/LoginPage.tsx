@@ -334,7 +334,7 @@ export function LoginPage() {
             <h1>
               Sign in to
               <br />
-              RoomForge
+              Home Decor
             </h1>
             <p className="sub">Turn room photos into a metric 3D space. Sign in with your account to keep your projects and reconstructions in sync.</p>
 
@@ -356,13 +356,13 @@ export function LoginPage() {
             )}
 
             <p className="auth-legal">
-              By continuing, you agree to the RoomForge Terms of Use and Privacy Policy.
+              By continuing, you agree to the Home Decor Terms of Use and Privacy Policy.
             </p>
 
             <div className="auth-handoff">
               <span>▣</span>
               <span>
-                Guided camera capture happens in the <b style={{ color: 'var(--text-main)' }}>RoomForge mobile app</b>. Desktop web is built for reviewing reconstructions and editing layouts.
+                Guided camera capture happens in the <b style={{ color: 'var(--text-main)' }}>Home Decor mobile app</b>. Desktop web is built for reviewing reconstructions and editing layouts.
               </span>
             </div>
           </div>
@@ -372,7 +372,7 @@ export function LoginPage() {
           <Link onClick={navigateToLandingFromPhoto} to={routes.landing}>Home</Link>
           <span className="dot" />
           <a href="mailto:support@roomforge.local">Need help?</a>
-          <span className="ml-auto">© RoomForge</span>
+          <span className="ml-auto">© Home Decor</span>
         </footer>
       </section>
 

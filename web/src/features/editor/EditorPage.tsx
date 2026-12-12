@@ -102,7 +102,7 @@ type ViewModeControl = '2d' | '3d' | 'split'
 
 type EditorTool = 'select' | 'move' | 'furniture' | 'measure'
 
-type CandidateLayerKey = 'furniture' | 'fixtures' | 'boundaries' | 'lowConfidence'
+type CandidateLayerKey = 'furniture' | 'fixtures' | 'boundaries' | 'lowConfidence' | 'wallPhotos'
 
 type CanvasToggleKey = 'grid' | 'snap'
 
@@ -133,6 +133,7 @@ const initialLayerState: LayerState = {
   fixtures: true,
   boundaries: true,
   lowConfidence: true,
+  wallPhotos: true,
 }
 
 const initialCanvasToggleState: CanvasToggleState = {
@@ -223,6 +224,7 @@ const layerControls: Array<{ key: CandidateLayerKey; label: string; icon: typeof
   { key: 'fixtures', label: 'Fixtures', icon: PackagePlus },
   { key: 'boundaries', label: 'Boundaries', icon: ScanLine },
   { key: 'lowConfidence', label: 'Review candidates', icon: Eye },
+  { key: 'wallPhotos', label: 'Wall photos', icon: Camera },
 ]
 
 const furnitureQuickAdds = [
@@ -255,6 +257,8 @@ export function EditorPage() {
   const [activeTool, setActiveTool] = useState<EditorTool>('select')
   const [layerState, setLayerState] = useState<LayerState>(initialLayerState)
   const [canvasToggleState, setCanvasToggleState] = useState<CanvasToggleState>(initialCanvasToggleState)
+  const [showRoomPhotos, setShowRoomPhotos] = useState(true)
+  const [previewPhoto, setPreviewPhoto] = useState<{ role: string; dataUrl: string } | null>(null)
   const [runtimeSummary, setRuntimeSummary] = useState<RuntimeSceneSummary>(initialRuntimeSummary)
   const [candidateReviewState, setCandidateReviewState] = useState<CandidateReviewState>(initialCandidateReviewState)
   const [placedObjectState, setPlacedObjectState] = useState<PlacedObjectState>(initialPlacedObjectState)
@@ -507,6 +511,31 @@ export function EditorPage() {
     }))
   }, [sceneUnderstandingResultState])
 
+  const capturedRoomPhotos = useMemo(() => {
+    const images = sourceImageState.bridgePayload?.captureSession?.images ?? []
+    const items = images
+      .filter((image): image is typeof image & { dataUrl: string } =>
+        typeof image.dataUrl === 'string' && image.dataUrl.length > 0,
+      )
+      .map((image) => ({
+        id: image.captureImageId,
+        role: image.role,
+        label: formatPhotoRoleLabel(image.role),
+        dataUrl: image.dataUrl,
+      }))
+    if (items.length === 0 && sourceImageState.bridgePayload?.sourceImage?.dataUrl) {
+      return [
+        {
+          id: sourceImageState.bridgePayload.sourceImage.sourceImageId ?? 'source-image',
+          role: 'overview',
+          label: 'Room photo',
+          dataUrl: sourceImageState.bridgePayload.sourceImage.dataUrl,
+        },
+      ]
+    }
+    return items
+  }, [sourceImageState.bridgePayload])
+
   if (!project && status === 'loading') {
     return (
       <StatePanel
@@ -565,7 +594,7 @@ export function EditorPage() {
         </div>
       </header>
 
-      <section className="editor-workbench editor-workbench--runtime" aria-label="RoomForge CV editor host">
+      <section className="editor-workbench editor-workbench--runtime" aria-label="Home Decor CV editor host">
         <aside className="editor-rail editor-rail--runtime" aria-label="Editor tools">
           {toolControls.map((control) => {
             const Icon = control.icon
@@ -710,6 +739,17 @@ export function EditorPage() {
             </div>
 
             <div className="editor-toolbar-spacer" />
+            {capturedRoomPhotos.length > 0 && (
+              <button
+                aria-pressed={showRoomPhotos}
+                className={`editor-layer-toggle${showRoomPhotos ? ' is-active' : ''}`}
+                type="button"
+                onClick={() => setShowRoomPhotos((open) => !open)}
+              >
+                <Camera size={14} />
+                <span>Photos ({capturedRoomPhotos.length})</span>
+              </button>
+            )}
             <StatusPill label={bridgeLabel} tone={bridgeTone} />
           </div>
 
@@ -733,6 +773,29 @@ export function EditorPage() {
               onReady={handleRuntimeReady}
             />
           </div>
+
+          {showRoomPhotos && capturedRoomPhotos.length > 0 && (
+            <section className="editor-room-photos-strip" aria-label="Captured room photos">
+              <div className="editor-room-photos-head">
+                <strong>Room reference photos ({capturedRoomPhotos.length})</strong>
+                <span>Click any angle to inspect full size</span>
+              </div>
+              <div className="editor-room-photos-row" role="list">
+                {capturedRoomPhotos.map((photo) => (
+                  <button
+                    className="editor-room-photo-card"
+                    key={photo.id}
+                    role="listitem"
+                    type="button"
+                    onClick={() => setPreviewPhoto({ role: photo.label, dataUrl: photo.dataUrl })}
+                  >
+                    <img alt={photo.label} src={photo.dataUrl} />
+                    <span>{photo.label}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
         </section>
 
         <aside className="editor-inspector-panel editor-runtime-inspector" aria-label="Editor bridge status">
@@ -852,8 +915,36 @@ export function EditorPage() {
           </div>
         </aside>
       </section>
+
+      {previewPhoto && (
+        <div
+          aria-label={previewPhoto.role}
+          aria-modal="true"
+          className="editor-photo-lightbox"
+          role="dialog"
+          onClick={() => setPreviewPhoto(null)}
+        >
+          <div className="editor-photo-lightbox-dialog" onClick={(event) => event.stopPropagation()}>
+            <div className="editor-photo-lightbox-head">
+              <strong>{previewPhoto.role}</strong>
+              <button className="rf-btn" type="button" onClick={() => setPreviewPhoto(null)}>
+                Close
+              </button>
+            </div>
+            <img alt={previewPhoto.role} src={previewPhoto.dataUrl} />
+          </div>
+        </div>
+      )}
     </main>
   )
+}
+
+function formatPhotoRoleLabel(role: string): string {
+  return role
+    .split('_')
+    .filter((part) => part.length > 0)
+    .map((part) => part[0].toUpperCase() + part.slice(1))
+    .join(' ')
 }
 
 function PlacedObjectEditor({
@@ -1830,6 +1921,7 @@ function layerStateFromPayload(payload: Record<string, unknown>): LayerState | n
     fixtures: booleanWithDefault(layerVisibility.fixtures, true),
     boundaries: booleanWithDefault(layerVisibility.boundaries, true),
     lowConfidence: booleanWithDefault(layerVisibility.lowConfidence, true),
+    wallPhotos: booleanWithDefault(layerVisibility.wallPhotos, true),
   }
 }
 

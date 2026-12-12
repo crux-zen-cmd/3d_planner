@@ -156,7 +156,8 @@ export async function detectRoomElementsInSession({
   session,
   sourceImageDataUrl,
   sourceImageId,
-  scoreThreshold = 0.45,
+  scoreThreshold = 0.62,
+  includeArchitecturalHeuristics = false,
   preferWebGpu = true,
   onProgress,
 }: {
@@ -164,6 +165,7 @@ export async function detectRoomElementsInSession({
   sourceImageDataUrl?: string
   sourceImageId?: string
   scoreThreshold?: number
+  includeArchitecturalHeuristics?: boolean
   preferWebGpu?: boolean
   onProgress?: VisionProgressCallback
 }): Promise<VisionDetectorSummary> {
@@ -186,7 +188,7 @@ export async function detectRoomElementsInSession({
 
     try {
       const rawImage = await rawImageFromDataUrl(target.dataUrl)
-      const neuralThreshold = Math.max(0.35, Math.min(scoreThreshold, 0.55))
+      const neuralThreshold = Math.max(0.5, Math.min(scoreThreshold, 0.7))
       const rawBoxes = await loaded.detector(rawImage, {
         threshold: neuralThreshold,
         percentage: false,
@@ -200,11 +202,13 @@ export async function detectRoomElementsInSession({
         scoreThreshold,
       })
 
-      const structuralExtras = detectArchitecturalRectangles({
-        rawImage,
-        image: target.image,
-        existingBoxes: contextualized.map((item) => item.box),
-      })
+      const structuralExtras = includeArchitecturalHeuristics
+        ? detectArchitecturalRectangles({
+            rawImage,
+            image: target.image,
+            existingBoxes: contextualized.map((item) => item.box),
+          })
+        : []
 
       allDetections.push(...contextualized, ...structuralExtras)
       processedImages += 1
@@ -314,6 +318,11 @@ function mapAndContextualizeNeuralBoxes({
       }
     })
     .filter((item) => item.score >= scoreThreshold)
+    .filter((item) => {
+      const tooTiny = item.box.width < imageWidth * 0.04 || item.box.height < imageHeight * 0.04
+      const fullFrameNoise = item.box.width > imageWidth * 0.94 && item.box.height > imageHeight * 0.94
+      return !tooTiny && !fullFrameNoise
+    })
 
   const workAccessories = normalized.filter(
     (item) =>
@@ -328,33 +337,36 @@ function mapAndContextualizeNeuralBoxes({
   let bookShelfEmitted = false
 
   for (const item of normalized) {
-    // Convert clustered book detections into a single shelf candidate when no explicit shelf exists.
+    // Only synthesize a bookshelf when multiple books span a vertical shelf region.
     if (item.label === 'book') {
-      if (!bookShelfEmitted && books.length >= 2) {
-        bookShelfEmitted = true
+      if (!bookShelfEmitted && books.length >= 4) {
         const minX = Math.min(...books.map((book) => book.box.x))
         const minY = Math.min(...books.map((book) => book.box.y))
         const maxX = Math.max(...books.map((book) => book.box.x + book.box.width))
         const maxY = Math.max(...books.map((book) => book.box.y + book.box.height))
-        mapped.push({
-          className: 'shelf',
-          rawLabel: 'bookshelf',
-          score: Math.max(...books.map((book) => book.score)),
-          box: {
-            x: minX,
-            y: minY,
-            width: Math.max(12, maxX - minX),
-            height: Math.max(12, maxY - minY),
-          },
-          captureImageId: image.captureImageId,
-          sourceImageId: image.sourceImageId,
-          sourceImageRole: image.role,
-        })
+        const clusterHeight = Math.max(12, maxY - minY)
+        if (clusterHeight >= imageHeight * 0.18) {
+          bookShelfEmitted = true
+          mapped.push({
+            className: 'shelf',
+            rawLabel: 'bookshelf',
+            score: Math.max(...books.map((book) => book.score)),
+            box: {
+              x: minX,
+              y: minY,
+              width: Math.max(12, maxX - minX),
+              height: clusterHeight,
+            },
+            captureImageId: image.captureImageId,
+            sourceImageId: image.sourceImageId,
+            sourceImageRole: image.role,
+          })
+        }
       }
       continue
     }
 
-    let className = mapCocoLabelToRoomClass(item.label, item.box, imageWidth, imageHeight)
+    let className = mapCocoLabelToRoomClass(item.label, item.score, item.box, imageWidth, imageHeight)
     if (!className) {
       continue
     }
@@ -392,8 +404,9 @@ function mapAndContextualizeNeuralBoxes({
 
 function mapCocoLabelToRoomClass(
   label: string,
+  score: number,
   box: { x: number; y: number; width: number; height: number },
-  imageWidth: number,
+  _imageWidth: number,
   imageHeight: number,
 ): string | null {
   switch (label) {
@@ -408,28 +421,22 @@ function mapCocoLabelToRoomClass(
     case 'dining table':
       return 'table'
     case 'bench':
-      return box.width > box.height * 1.3 ? 'sofa' : 'chair'
-    case 'refrigerator': {
-      // In bedrooms/living spaces, tall rectangular cabinet-like units often trigger refrigerator.
-      const aspectRatio = box.height / Math.max(1, box.width)
-      return aspectRatio >= 1.35 || box.height > imageHeight * 0.45 ? 'wardrobe' : 'cabinet'
-    }
-    case 'oven':
-    case 'microwave':
-    case 'sink':
-    case 'toaster':
-      return 'cabinet'
-    case 'tv':
-      return box.width >= imageWidth * 0.28 && box.y + box.height >= imageHeight * 0.55
-        ? 'cabinet'
+      return box.y + box.height >= imageHeight * 0.55
+        ? box.width > box.height * 1.3
+          ? 'sofa'
+          : 'chair'
         : null
+    case 'refrigerator': {
+      // Only treat tall floor-standing cabinet silhouettes as wardrobes when high-confidence.
+      const aspectRatio = box.height / Math.max(1, box.width)
+      const reachesLower = box.y + box.height >= imageHeight * 0.65
+      return score >= 0.72 && aspectRatio >= 1.45 && reachesLower ? 'wardrobe' : null
+    }
     case 'potted plant':
-      return box.height >= imageHeight * 0.28 ? 'potted_plant' : null
+      return box.height >= imageHeight * 0.25 ? 'potted_plant' : null
     case 'toilet':
     case 'sink':
       return label
-    case 'laptop':
-      return null
     case 'wardrobe':
     case 'closet':
     case 'cupboard':
@@ -468,11 +475,14 @@ function deduplicateSameImageDetections(detections: RawVisionDetection[]): RawVi
   const sorted = [...detections].sort((a, b) => b.score - a.score)
   const kept: RawVisionDetection[] = []
   for (const candidate of sorted) {
-    const duplicate = kept.some(
-      (existing) =>
-        existing.className === candidate.className &&
-        boxIou(existing.box, candidate.box) >= 0.45,
-    )
+    const duplicate = kept.some((existing) => {
+      const iou = boxIou(existing.box, candidate.box)
+      if (existing.className === candidate.className) {
+        return iou >= 0.4
+      }
+      // Suppress conflicting lower-score labels covering the exact same physical object.
+      return iou >= 0.62
+    })
     if (!duplicate) {
       kept.push(candidate)
     }

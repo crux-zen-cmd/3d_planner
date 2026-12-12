@@ -339,7 +339,7 @@ export function SourceImagesPage() {
       {mobileHandoffOpen && (
         <section className="data-notice">
           <strong>Mobile capture link</strong>
-          <span>Opens guided capture if the RoomForge app is installed.</span>
+          <span>Opens guided capture if the Home Decor app is installed.</span>
           <a className="rf-inline-link" href={mobileCaptureHref}>Open app</a>
         </section>
       )}

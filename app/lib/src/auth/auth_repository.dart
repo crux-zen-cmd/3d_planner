@@ -120,13 +120,18 @@ class FirebaseAuthRepository implements AuthRepository {
   }
 
   Future<void> _initializeGoogleSignIn() {
-    _googleSignInInitialization ??= _googleSignIn.initialize(
-      clientId: _googleClientId.isEmpty ? null : _googleClientId,
-      serverClientId: _googleServerClientId.isEmpty
-          ? null
-          : _googleServerClientId,
-    );
-    return _googleSignInInitialization!;
+    final pending = _googleSignInInitialization ??= _googleSignIn
+        .initialize(
+          clientId: _googleClientId.isEmpty ? null : _googleClientId,
+          serverClientId: _googleServerClientId.isEmpty
+              ? null
+              : _googleServerClientId,
+        )
+        .catchError((Object error) {
+          _googleSignInInitialization = null;
+          throw error;
+        });
+    return pending;
   }
 }
 

@@ -216,11 +216,13 @@ async function extractCandidates(message: BridgeMessage): Promise<void> {
 }
 
 async function cvRuntime(): Promise<CvRuntime> {
-  cvRuntimePromise ??= import('@techstark/opencv-js')
-    .then((module) => module as unknown as { default?: unknown } & Record<string, unknown>)
-    .then((module) => module.default ?? module)
-    .then((value) => Promise.resolve(value))
+  cvRuntimePromise ??= import('./openCvRuntimeLoader.ts')
+    .then(({ loadOpenCvModule }) => loadOpenCvModule())
     .then(waitForRuntime)
+    .catch((error) => {
+      cvRuntimePromise = null
+      throw error
+    })
   return cvRuntimePromise
 }
 

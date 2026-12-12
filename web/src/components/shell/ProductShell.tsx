@@ -27,7 +27,7 @@ export function ProductShell({ active = 'projects', project, children }: Product
   const searchValueFromUrl = searchParams.get('q') ?? ''
   const projectScope = searchParams.get('scope') ?? 'mine'
   const userLabel = auth.status === 'signed-in' ? auth.user.displayName ?? 'Personal Workspace' : 'Personal Workspace'
-  const userEmail = auth.status === 'signed-in' ? auth.user.email ?? 'RoomForge Account' : 'Sign in to sync your projects'
+  const userEmail = auth.status === 'signed-in' ? auth.user.email ?? 'Home Decor Account' : 'Sign in to sync your projects'
   const initials = auth.status === 'signed-in'
     ? (auth.user.displayName ?? auth.user.email ?? 'SY').slice(0, 2).toUpperCase()
     : 'SY'
@@ -246,7 +246,7 @@ export function ProductShell({ active = 'projects', project, children }: Product
             <Smartphone size={15} />
             Mobile app
           </div>
-          <p>Use the RoomForge mobile app for guided camera capture. Desktop focuses on review and editing.</p>
+          <p>Use the Home Decor mobile app for guided camera capture. Desktop focuses on review and editing.</p>
         </div>
       </aside>
 

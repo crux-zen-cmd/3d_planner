@@ -49,7 +49,7 @@ class GuidedCaptureSessionCopy {
     this.depthToggleTitle = 'Accuracy enhancement',
     this.depthToggleLabel = 'Use distance metadata',
     this.depthSupportedMessage =
-        'On supported Android devices, RoomForge can attach ARCore Depth distance metadata to improve placement estimates. It is approximate and remains editable.',
+        'On supported Android devices, Home Decor can attach ARCore Depth distance metadata to improve placement estimates. It is approximate and remains editable.',
     this.depthUnsupportedMessage =
         'This device will use normal guided photos because ARCore Depth distance metadata is unavailable.',
     this.depthDisabledMessage =

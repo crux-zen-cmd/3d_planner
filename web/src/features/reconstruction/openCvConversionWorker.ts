@@ -37,6 +37,11 @@ type OpenCvConversionOptions = {
   active: boolean
   ownerUid?: string
   project: WorkspaceProject | null | undefined
+  roomDimensions?: {
+    widthM: number
+    depthM: number
+    heightM: number
+  }
   sourceImageState: SourceImageState
 }
 
@@ -68,6 +73,7 @@ export function useOpenCvConversionWorker({
   active,
   ownerUid,
   project,
+  roomDimensions,
   sourceImageState,
 }: OpenCvConversionOptions): UseOpenCvConversionWorkerResult {
   const [state, setState] = useState<OpenCvConversionState>(idleState)
@@ -75,12 +81,14 @@ export function useOpenCvConversionWorker({
   const sceneWorkerRef = useRef<Worker | null>(null)
   const runIdRef = useRef(0)
   const projectRef = useRef(project)
+  const roomDimensionsRef = useRef(roomDimensions)
   const sourceRef = useRef(sourceImageState)
 
   useEffect(() => {
     projectRef.current = project
+    roomDimensionsRef.current = roomDimensions
     sourceRef.current = sourceImageState
-  }, [project, sourceImageState])
+  }, [project, roomDimensions, sourceImageState])
 
   const cancel = useCallback(() => {
     runIdRef.current += 1
@@ -317,6 +325,7 @@ export function useOpenCvConversionWorker({
           const sceneDetectionResult = await runSceneUnderstandingDetection({
             project: persistenceProject,
             source: sourceRef.current.bridgePayload,
+            roomDimensions: roomDimensionsRef.current,
             sceneWorkerRef,
             isCancelled: () => disposed || runId !== runIdRef.current,
             onProgress: (progressPayload) => {
@@ -553,12 +562,18 @@ function errorMessage(error: unknown): string {
 async function runSceneUnderstandingDetection({
   project,
   source,
+  roomDimensions,
   sceneWorkerRef,
   isCancelled,
   onProgress,
 }: {
   project: WorkspaceProject
   source: SourceImageState['bridgePayload']
+  roomDimensions?: {
+    widthM: number
+    depthM: number
+    heightM: number
+  }
   sceneWorkerRef: React.RefObject<Worker | null>
   isCancelled: () => boolean
   onProgress: (payload: Record<string, unknown>) => void
@@ -628,8 +643,17 @@ async function runSceneUnderstandingDetection({
       payload: {
         sourceImage: source.sourceImage,
         captureSession: source.captureSession,
+        ...(roomDimensions
+          ? {
+              roomDimensions: {
+                widthMeters: roomDimensions.widthM,
+                depthMeters: roomDimensions.depthM,
+                heightMeters: roomDimensions.heightM,
+              },
+            }
+          : {}),
         detectorRuntime: {
-          scoreThreshold: 0.45,
+          scoreThreshold: 0.62,
           webgpuAvailable: typeof navigator !== 'undefined' && 'gpu' in navigator,
         },
       },
